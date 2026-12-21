@@ -19,6 +19,7 @@ from poetry.utils.helpers import extractall
 from poetry.utils.helpers import get_file_hash
 from poetry.utils.helpers import get_highest_priority_hash_type
 from poetry.utils.helpers import merge_dicts
+from poetry.utils.helpers import remove_directory
 
 
 if TYPE_CHECKING:
@@ -42,6 +43,37 @@ def test_directory_restores_working_directory_after_error(tmp_path: Path) -> Non
         raise RuntimeError("expected failure")
 
     assert Path.cwd() == cwd
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_remove_directory_unlinks_symlink_and_preserves_target(
+    tmp_path: Path, force: bool
+) -> None:
+    target = tmp_path / "target"
+    target.mkdir()
+    preserved_file = target / "keep.txt"
+    preserved_file.write_text("keep this content", encoding="utf-8")
+    link = tmp_path / "link"
+    link.symlink_to(target, target_is_directory=True)
+
+    remove_directory(link, force=force)
+
+    assert not link.is_symlink()
+    assert not link.exists()
+    assert preserved_file.read_text(encoding="utf-8") == "keep this content"
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_remove_directory_unlinks_broken_symlink(tmp_path: Path, force: bool) -> None:
+    target = tmp_path / "missing"
+    link = tmp_path / "link"
+    link.symlink_to(target, target_is_directory=True)
+
+    remove_directory(link, force=force)
+
+    assert not link.is_symlink()
+    assert not link.exists()
+    assert not target.exists()
 
 
 def test_merge_dicts_merges_nested_mappings() -> None:
